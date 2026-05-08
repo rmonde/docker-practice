@@ -1,0 +1,8 @@
+.env
+.venv
+__pycache__
+*.pyc
+*.pyo
+.dockerignore
+docker-compose.yml
+.env.example

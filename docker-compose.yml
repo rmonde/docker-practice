@@ -1,0 +1,65 @@
+# Docker Compose V2 — no 'version' key needed (it's deprecated in modern Compose)
+
+services:
+  web:
+    # ── Build ──────────────────────────────────────────────────────────────────
+    build:
+      context: .                        # look for files relative to this directory
+      dockerfile: Dockerfile-python     # use our custom-named Dockerfile
+      target: runtime                   # stop at the 'runtime' stage (skip builder)
+
+    image: my-flask-app:latest          # tag the built image so you can reuse it
+
+    container_name: flask-app           # fixed name instead of a random one
+
+    # ── Ports ─────────────────────────────────────────────────────────────────
+    # Format: "host:container" — reads APP_PORT from .env, falls back to 5001
+    ports:
+      - "${APP_PORT:-5001}:5001"
+
+    # ── Environment variables ──────────────────────────────────────────────────
+    env_file:
+      - .env                            # loads all key=value pairs from .env file
+    environment:
+      - PYTHONUNBUFFERED=1              # override/add individual vars on top of .env
+
+    # ── Reliability ───────────────────────────────────────────────────────────
+    # unless-stopped: restart on crash, but not if you manually stop it
+    restart: unless-stopped
+
+    # ── Health check ──────────────────────────────────────────────────────────
+    # Compose-level healthcheck mirrors what we have in the Dockerfile.
+    # Useful when other services use 'depends_on: condition: service_healthy'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s                 # grace period before first check
+
+    # ── Resource limits ───────────────────────────────────────────────────────
+    # Prevents one container from starving the host of memory/CPU
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+    # ── Logging ───────────────────────────────────────────────────────────────
+    # Rotate logs so they don't fill up the host disk
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # ── Network ───────────────────────────────────────────────────────────────
+    networks:
+      - app-network
+
+# ── Networks ──────────────────────────────────────────────────────────────────
+# Explicit named network instead of the default one — easier to extend later
+# (e.g. connect a database container to the same network)
+networks:
+  app-network:
+    driver: bridge
