@@ -1,0 +1,38 @@
+# ── Stage 1: install dependencies into a virtual env ──────────────────────────
+FROM python:3.12-alpine AS builder
+
+WORKDIR /app
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt gunicorn
+
+
+# ── Stage 2: lean runtime image ────────────────────────────────────────────────
+FROM python:3.12-alpine AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Non-root user for security
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+WORKDIR /app
+
+# Copy only the installed packages from the builder stage
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY my-app.py .
+
+USER appuser
+
+EXPOSE 5001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -qO- http://localhost:5001/health || exit 1
+
+# 2 workers is safe for small containers; tune with --workers $(nproc) for larger hosts
+CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "2", "my-app:app"]
